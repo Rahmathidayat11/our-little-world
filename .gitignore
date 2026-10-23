@@ -1,0 +1,26 @@
+# Dependensi
+node_modules/
+
+# Berkas rahasia (JWT secret, kode undangan)
+.env
+.env.local
+.env.*.local
+
+# Database lokal (tidak dipakai lagi, disimpan untuk sisa berkas lama)
+server/data/
+
+# Hasil build
+client/dist/
+dist/
+
+# Log & cache
+*.log
+npm-debug.log*
+.cache/
+.vite/
+
+# Berkas sistem & editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

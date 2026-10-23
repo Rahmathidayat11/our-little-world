@@ -1,0 +1,19 @@
+{
+  "name": "our-little-world",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Our Little World - website pribadi untuk pasangan",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n server,client -c magenta,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "deploy:build": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix client run build",
+    "bootstrap": "npm --prefix server run bootstrap",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
