@@ -1,13 +1,14 @@
 # Panduan Deploy — Our Little World
 
-Aplikasi ini terdiri dari **satu layanan** Node.js: server Express menyajikan
-API **dan** hasil build frontend (`client/dist`). Database-nya **PostgreSQL**
-yang bisa berada di layanan gratis terpisah (Supabase / Neon). Jadi tidak
-perlu disk persisten, tidak perlu Docker, dan tidak perlu install database
-di komputer sendiri.
+Aplikasi ini terdiri dari **satu project Vercel berisi dua service**:
+`client` (Vue + Vite, statis) dan `server` (Express, API). Keduanya dibangun
+terpisah tetapi berbagi satu domain, satu set environment variable, dan satu
+deployment. Database-nya **PostgreSQL** di layanan gratis terpisah
+(Supabase / Neon). Tidak perlu disk persisten, tidak perlu Docker, dan tidak
+perlu install database di komputer sendiri.
 
 ```
-Browser ──> https://domainmu.com  (Vercel / Render / Railway / VPS)
+Browser ──> https://domainmu.com  (Vercel: /api/* → server, sisanya → client)
                     │
                     └──> PostgreSQL cloud (Supabase / Neon)
 ```
@@ -103,27 +104,36 @@ menjalankan SQL manual.
 
 ## 3. Deploy server
 
-### Opsi A — Vercel (gratis, tanpa kartu kredit)
+### Opsi A — Vercel Services (gratis, tanpa kartu kredit)
+
+Proyek ini memakai **Vercel Services**: satu project, dua service, satu domain.
+Semua pengaturan build ada di `vercel.json`, jadi tidak ada yang perlu diisi
+manual di dashboard selain environment variable.
 
 1. Push proyek ke GitHub.
 2. [vercel.com](https://vercel.com) → masuk dengan GitHub → **Add New → Project**
-   → **Import** repo ini.
-3. Biarkan **Framework Preset: Other** dan **Root Directory: `.`**. Konfigurasi
-   build sudah ada di `vercel.json`:
-   - Install: `npm --prefix server install && npm --prefix client install`
-   - Build: `npm --prefix client run build`
-   - Output: `client/dist`
-   - Fungsi API: `api/[...path].js` (seluruh `/api/*` ditangani Express)
-   - Region: `sin1` (Singapura, dekat dengan Neon)
-4. Buka **Environment Variables**, isi (untuk Production, Preview, Development):
+   → **Import** repo ini. Biarkan semua pilihan build apa adanya.
+3. `vercel.json` menentukan:
+   - service `client` → folder `client/`, framework `vite`, output `client/dist`
+   - service `server` → folder `server/`, framework `express`, entry
+     `server/src/index.js`
+   - `/api/*` → service `server`; semua path lain → service `client`
+   - region `sin1` (Singapura, dekat dengan Neon) diatur per service bila perlu
+4. Buka **Environment Variables**, isi (berlaku untuk kedua service):
    `DATABASE_URL`, `DATABASE_SSL=true`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`,
    `PG_POOL_MAX=5`, `CLIENT_ORIGIN=https://<nama-proyek>.vercel.app`.
 5. **Deploy**. URL-nya berbentuk `https://<nama-proyek>.vercel.app`.
 6. Buat akun pertama dari komputermu (langkah 4) — Vercel tidak menyediakan
    terminal/Shell. Database-nya sama (Neon), jadi aman dijalankan lokal.
 
-> Catatan Vercel: setiap request ke `/api/*` dijalankan sebagai serverless
-> function. Batas ukuran satu request 4,5 MB — foto sudah dikompres di browser
+> Catatan Vercel Services: service `server` bersifat **internal** dan hanya
+> bisa diakses lewat rewrite `/api/*`; service `client` melayani sisanya.
+> Frontend memanggil API dengan path relatif `/api`, sehingga tidak perlu
+> binding antar-service dan tidak perlu variabel URL tambahan.
+>
+> Uji lokal seluruh service: `npx vercel dev` (butuh Vercel CLI).
+>
+> Batas ukuran satu request 4,5 MB — foto sudah dikompres di browser
 > (maks. 1280 px, JPEG), jadi aman. Function bangun instan, tanpa jeda "tidur"
 > seperti Render.
 
@@ -204,6 +214,48 @@ menjalankan SQL manual.
    ```bash
    sudo certbot --nginx -d domainmu.com
    ```
+
+---
+
+## 3e. Memakai domain sendiri (mis. `kayuku.web.id`)
+
+Domain tidak perlu dikonfigurasi di kode. Cukup hubungkan domain ke project
+Vercel, lalu arahkan DNS di tempat domain itu dibeli.
+
+1. Deploy dulu sampai dapat URL `https://<nama-proyek>.vercel.app`.
+2. Di dashboard Vercel: **Project → Settings → Domains → Add** →
+   isi `kayuku.web.id`, lalu tambah juga `www.kayuku.web.id`.
+3. Vercel menampilkan nilai DNS yang harus dipasang. Pilih salah satu cara:
+
+   **Cara 1 — ganti nameserver (paling mudah).** Di panel registrar domain
+   (tempat membeli `kayuku.web.id`), ubah nameserver menjadi:
+   ```
+   ns1.vercel-dns.com
+   ns2.vercel-dns.com
+   ```
+   Setelah itu seluruh DNS diatur dari Vercel.
+
+   **Cara 2 — tetap pakai DNS registrar.** Tambahkan dua record di panel DNS
+   registrar, memakai nilai yang ditampilkan Vercel:
+   | Type | Name | Value |
+   |---|---|---|
+   | A | `@` | IP yang ditampilkan Vercel (mis. `216.198.79.1`) |
+   | CNAME | `www` | `cname.vercel-dns.com` |
+
+4. Tunggu propagasi DNS (beberapa menit sampai beberapa jam). Di halaman
+   **Domains**, status berubah menjadi *Valid Configuration* dan sertifikat
+   HTTPS diterbitkan otomatis.
+5. Perbarui Environment Variable `CLIENT_ORIGIN` menjadi
+   `https://kayuku.web.id,https://www.kayuku.web.id`, lalu **Redeploy**
+   (perubahan env hanya berlaku setelah deploy ulang).
+6. Pilih domain utama (mis. `kayuku.web.id`) dan atur `www` agar
+   redirect ke domain utama.
+
+Uji: `https://kayuku.web.id/api/health` → `{"status":"ok","app":"Our Little World"}`.
+
+> Domain `.id` (termasuk `.web.id`) harus sudah aktif di registrar dan
+> nameserver-nya boleh diubah. Bila registrar tidak mengizinkan perubahan
+> nameserver, pakai Cara 2.
 
 ---
 
