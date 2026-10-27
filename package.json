@@ -2,6 +2,7 @@
   "name": "our-little-world",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Our Little World - website pribadi untuk pasangan",
   "scripts": {
     "install:all": "npm install && npm --prefix server install && npm --prefix client install",

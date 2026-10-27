@@ -1,0 +1,7 @@
+{
+  "installCommand": "npm --prefix server install && npm --prefix client install",
+  "buildCommand": "npm --prefix client run build",
+  "outputDirectory": "client/dist",
+  "regions": ["sin1"],
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

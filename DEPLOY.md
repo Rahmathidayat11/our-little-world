@@ -7,7 +7,7 @@ perlu disk persisten, tidak perlu Docker, dan tidak perlu install database
 di komputer sendiri.
 
 ```
-Browser ──> https://domainmu.com  (Render / Railway / VPS)
+Browser ──> https://domainmu.com  (Vercel / Render / Railway / VPS)
                     │
                     └──> PostgreSQL cloud (Supabase / Neon)
 ```
@@ -20,8 +20,10 @@ Browser ──> https://domainmu.com  (Render / Railway / VPS)
 - **GitHub** — repo proyek di-push ke sini sebelum deploy.
 - **Akun Supabase** (https://supabase.com) **atau** **Neon** (https://neon.tech)
   — keduanya punya tier gratis untuk database PostgreSQL.
-- **Akun Render** (https://render.com) **atau** **Railway** (https://railway.app)
-  — untuk menjalankan server Node.
+- **Akun Vercel** (https://vercel.com) **atau** **Render** (https://render.com)
+  **atau** **Railway** (https://railway.app) — untuk menjalankan server Node.
+  Vercel Hobby **tidak meminta kartu kredit**; Render sekarang meminta kartu
+  untuk verifikasi akun baru.
 - **Node.js 20+** dan `npm` hanya diperlukan bila ingin build/uji di komputer.
 - **Git** untuk push kode.
 
@@ -101,7 +103,31 @@ menjalankan SQL manual.
 
 ## 3. Deploy server
 
-### Opsi A — Render (gratis, paling cepat)
+### Opsi A — Vercel (gratis, tanpa kartu kredit)
+
+1. Push proyek ke GitHub.
+2. [vercel.com](https://vercel.com) → masuk dengan GitHub → **Add New → Project**
+   → **Import** repo ini.
+3. Biarkan **Framework Preset: Other** dan **Root Directory: `.`**. Konfigurasi
+   build sudah ada di `vercel.json`:
+   - Install: `npm --prefix server install && npm --prefix client install`
+   - Build: `npm --prefix client run build`
+   - Output: `client/dist`
+   - Fungsi API: `api/[...path].js` (seluruh `/api/*` ditangani Express)
+   - Region: `sin1` (Singapura, dekat dengan Neon)
+4. Buka **Environment Variables**, isi (untuk Production, Preview, Development):
+   `DATABASE_URL`, `DATABASE_SSL=true`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`,
+   `PG_POOL_MAX=5`, `CLIENT_ORIGIN=https://<nama-proyek>.vercel.app`.
+5. **Deploy**. URL-nya berbentuk `https://<nama-proyek>.vercel.app`.
+6. Buat akun pertama dari komputermu (langkah 4) — Vercel tidak menyediakan
+   terminal/Shell. Database-nya sama (Neon), jadi aman dijalankan lokal.
+
+> Catatan Vercel: setiap request ke `/api/*` dijalankan sebagai serverless
+> function. Batas ukuran satu request 4,5 MB — foto sudah dikompres di browser
+> (maks. 1280 px, JPEG), jadi aman. Function bangun instan, tanpa jeda "tidur"
+> seperti Render.
+
+### Opsi B — Render (butuh kartu untuk verifikasi akun baru)
 
 1. Push proyek ke GitHub.
 2. [render.com](https://render.com) → **New → Blueprint** → pilih repo ini.
@@ -123,7 +149,7 @@ menjalankan SQL manual.
 > kunjungan. Permintaan pertama setelah tidur butuh beberapa detik untuk
 > bangun. Database tetap aman.
 
-### Opsi B — Railway
+### Opsi C — Railway
 
 1. Push ke GitHub → [railway.app](https://railway.app) → **New Project →
    Deploy from GitHub repo**. `railway.json` sudah berisi build & start command.
@@ -134,7 +160,7 @@ menjalankan SQL manual.
 3. **Settings → Networking → Generate Domain** untuk URL publik.
 4. Buat akun pertama lewat tab **Shell** (langkah 4).
 
-### Opsi C — VPS (Vultr, Contabo, DigitalOcean, dsb.)
+### Opsi D — VPS (Vultr, Contabo, DigitalOcean, dsb.)
 
 1. Pasang Node.js 20+, `git`, dan (opsional) `nginx`.
 2. Clone & build:
@@ -184,8 +210,9 @@ menjalankan SQL manual.
 ## 4. Membuat akun pertama (WAJIB, sekali saja)
 
 Setelah aplikasi terpasang, database masih kosong sehingga **belum ada kode
-pasangan sama sekali**. Jalankan dari Shell host (atau terminal bila menguji
-lokal):
+pasangan sama sekali**. Jalankan dari Shell host, atau dari komputermu bila
+database-nya cloud (Neon/Supabase) — caranya sama karena `server/.env` menunjuk
+ke database yang sama:
 
 ```bash
 npm --prefix server run bootstrap -- --username namamu --password rahasia123 --name "Namamu"
@@ -230,17 +257,18 @@ npm --prefix server run bootstrap
 
 ## 6. Ringkasan perbandingan
 
-| | Render (free) | Railway | VPS |
-|---|---|---|---|
-| Kemudahan | Termudah | Mudah | Perlu setup |
-| Butuh disk persisten | Tidak | Tidak | Tidak |
-| Database | Supabase/Neon | Supabase/Neon/Railway PG | Supabase/Neon |
-| Domain kustom + HTTPS | Ya | Ya | Ya (Certbot) |
-| Biaya | Gratis (service tidur saat idle) | Kredit awal, lalu berbayar | Bulanan |
-| Kontrol | Sedang | Sedang | Penuh |
+| | Vercel (free) | Render (free) | Railway | VPS |
+|---|---|---|---|---|
+| Kemudahan | Termudah | Mudah | Mudah | Perlu setup |
+| Butuh kartu kredit | Tidak | Ya (verifikasi) | Ya | Ya |
+| Butuh disk persisten | Tidak | Tidak | Tidak | Tidak |
+| Database | Supabase/Neon | Supabase/Neon | Supabase/Neon/Railway PG | Supabase/Neon |
+| Domain kustom + HTTPS | Ya | Ya | Ya | Ya (Certbot) |
+| Biaya | Gratis | Gratis (service tidur saat idle) | Kredit awal, lalu berbayar | Bulanan |
+| Kontrol | Sedang | Sedang | Sedang | Penuh |
 
-Untuk pemakaian berdua, **Render free + Supabase/Neon free** sudah cukup dan
-tidak perlu membayar apa pun.
+Untuk pemakaian berdua, **Vercel Hobby + Neon free** sudah cukup dan tidak
+perlu membayar apa pun.
 
 ---
 
