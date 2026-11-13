@@ -1,13 +1,18 @@
 # Dependensi
 node_modules/
 
-# Berkas rahasia (JWT secret, kode undangan)
+# Berkas rahasia (JWT secret, connection string database)
 .env
 .env.local
 .env.*.local
 
-# Database lokal (tidak dipakai lagi, disimpan untuk sisa berkas lama)
-server/data/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
 
 # Hasil build
 client/dist/

@@ -5,14 +5,14 @@
   "type": "module",
   "description": "Our Little World - website pribadi untuk pasangan",
   "scripts": {
-    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
-    "dev": "concurrently -n server,client -c magenta,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "dev:server": "npm --prefix server run dev",
+    "install:all": "npm --prefix client install && python -m pip install -r server-python/requirements-dev.txt",
+    "dev": "concurrently -n api,client -c magenta,cyan \"npm run dev:api\" \"npm run dev:client\"",
+    "dev:api": "cd server-python && python -m app",
     "dev:client": "npm --prefix client run dev",
     "build": "npm --prefix client run build",
-    "deploy:build": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix client run build",
-    "bootstrap": "npm --prefix server run bootstrap",
-    "start": "npm --prefix server start"
+    "start": "cd server-python && python -m app",
+    "bootstrap": "cd server-python && python -m app.scripts.bootstrap",
+    "reset": "cd server-python && python -m app.scripts.reset_data"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

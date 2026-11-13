@@ -1,0 +1,30 @@
+[project]
+name = "our-little-world-api"
+version = "1.0.0"
+description = "Our Little World - backend FastAPI"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "module"
+testpaths = ["tests"]
+filterwarnings = ["error::RuntimeWarning"]
+markers = ["db: uji yang memerlukan koneksi PostgreSQL"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101", "S104"]
+
+[tool.ruff.lint.per-file-ignores]
+# S608: semua query SQL adalah string konstan yang hanya menyisipkan nama kolom
+# atau fragmen RETURNING tetap; seluruh nilai dikirim sebagai parameter $n.
+"app/api/*" = ["S608"]
+"app/repo/*" = ["S608"]
+"app/scripts/*" = ["S608"]
+# S105: nilai default/sidik jari bukan kredensial sungguhan.
+"app/config.py" = ["S105"]
+"tests/*" = ["S105", "S106"]

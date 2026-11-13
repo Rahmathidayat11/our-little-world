@@ -1,0 +1,15 @@
+.git
+.gitignore
+.gitattributes
+node_modules
+client/node_modules
+client/dist
+**/__pycache__
+**/*.pyc
+server-python/.venv
+server-python/tests
+server-python/.pytest_cache
+server-python/.ruff_cache
+**/.env
+*.log
+DEPLOY.md
