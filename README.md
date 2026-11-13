@@ -1,12 +1,3 @@
----
-title: Our Little World
-colorFrom: pink
-colorTo: purple
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Our Little World
 
 Website privat untuk berdua: kenangan, surat, pertanyaan harian, tanggal penting, dan hal-hal kecil lainnya.
@@ -27,4 +18,4 @@ Salin `server-python/.env.example` menjadi `server-python/.env`, lalu isi `DATAB
 
 ## Deploy
 
-Repo ini disiapkan untuk Hugging Face Spaces (Docker). Port aplikasi: **7860**. Variabel yang wajib diisi di Space: `DATABASE_URL`, `DATABASE_SSL`, `JWT_SECRET`, dan `NODE_ENV=production`.
+Container disiapkan untuk Koyeb (Dockerfile, port **4000**). Variabel yang wajib diisi di layanan: `DATABASE_URL`, `DATABASE_SSL=true`, `JWT_SECRET`, dan `NODE_ENV=production`.
