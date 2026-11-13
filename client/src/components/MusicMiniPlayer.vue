@@ -22,12 +22,12 @@ const music = useMusicStore();
     </div>
 
     <div class="mini-controls">
-      <button class="mini-btn" title="Sebelumnya" @click="music.prev()">
+      <button class="mini-btn" title="Sebelumnya" aria-label="Lagu sebelumnya" @click="music.prev()">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
           <path fill="currentColor" d="M6 6h2v12H6zM20 6v12l-9-6z" />
         </svg>
       </button>
-      <button class="mini-btn" title="Berikutnya" @click="music.next()">
+      <button class="mini-btn" title="Berikutnya" aria-label="Lagu berikutnya" @click="music.next()">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
           <path fill="currentColor" d="M16 6h2v12h-2zM4 6l9 6-9 6z" />
         </svg>
@@ -46,6 +46,7 @@ const music = useMusicStore();
   border-radius: 999px;
   padding: 0.32rem 0.6rem 0.32rem 0.9rem;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
 }
 
 .mini-info {
@@ -88,13 +89,17 @@ const music = useMusicStore();
   display: flex;
   align-items: center;
   gap: 0.15rem;
+  flex-shrink: 0;
 }
 
 .mini-btn {
-  color: var(--pink-500);
-  padding: 0.32rem;
-  border-radius: 50%;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--pink-500);
+  border-radius: 50%;
   transition: background 0.2s;
 }
 
@@ -102,7 +107,22 @@ const music = useMusicStore();
   background: var(--pink-100);
 }
 
+@media (hover: none) {
+  .mini-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (max-width: 480px) {
   .mini-text { display: none; }
+}
+
+@media (max-width: 380px) {
+  .note { display: none; }
+
+  .mini-player {
+    padding-left: 0.4rem;
+  }
 }
 </style>

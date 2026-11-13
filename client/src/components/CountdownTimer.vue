@@ -118,4 +118,23 @@ const pad = (n) => String(n).padStart(2, '0');
 @media (max-width: 480px) {
   .cd-value { font-size: 1.35rem; }
 }
+
+@media (max-width: 380px) {
+  .cd-grid {
+    gap: 0.4rem;
+  }
+
+  .cd-unit {
+    padding: 0.7rem 0.25rem;
+  }
+
+  .cd-value {
+    font-size: 1.2rem;
+  }
+
+  .cd-name {
+    font-size: 0.62rem;
+    letter-spacing: 0.05em;
+  }
+}
 </style>

@@ -128,6 +128,7 @@ onMounted(async () => {
 .layout {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   position: relative;
 }
 
@@ -142,9 +143,12 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   padding: 1.4rem 1rem;
+  padding-top: calc(1.4rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px));
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   z-index: 20;
 }
 
@@ -190,6 +194,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.7rem;
+  min-height: 44px;
   padding: 0.62rem 0.85rem;
   border-radius: 14px;
   font-size: 0.87rem;
@@ -269,6 +274,9 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 0.8rem;
   padding: 0.8rem 1rem;
+  padding-top: calc(0.8rem + env(safe-area-inset-top, 0px));
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
   background: rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.9);
@@ -278,19 +286,28 @@ onMounted(async () => {
 }
 
 .menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   font-size: 1.3rem;
   color: var(--pink-500);
-  padding: 0.2rem 0.5rem;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .topbar-title {
   font-size: 1.2rem;
   color: var(--pink-500);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .page {
   padding: 1.8rem 2rem 3rem;
+  padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
   max-width: 1180px;
   width: 100%;
   margin: 0 auto;
@@ -313,10 +330,13 @@ onMounted(async () => {
     top: 0;
     transform: translateX(-100%);
     transition: transform 0.3s ease;
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+    width: min(84vw, 300px);
   }
 
   .sidebar.open {
     transform: translateX(0);
+    box-shadow: 0 0 40px rgba(90, 61, 82, 0.18);
   }
 
   .topbar {
@@ -325,6 +345,9 @@ onMounted(async () => {
 
   .page {
     padding: 1.2rem 1rem 3rem;
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

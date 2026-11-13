@@ -89,4 +89,18 @@ function shapeFor(index) {
     transform: translateY(-112vh) rotate(360deg);
   }
 }
+
+/* Kurangi beban animasi di ponsel */
+@media (max-width: 640px) {
+  .ornament:nth-child(n + 8) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ornament {
+    animation: none;
+    display: none;
+  }
+}
 </style>

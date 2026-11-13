@@ -147,7 +147,13 @@ onMounted(load);
         class="activity card"
         :class="{ done: a.done }"
       >
-        <button class="check" :class="{ checked: a.done }" @click="toggle(a)">
+        <button
+          class="check"
+          :class="{ checked: a.done }"
+          :aria-label="a.done ? 'Tandai belum selesai' : 'Tandai selesai'"
+          :aria-pressed="a.done"
+          @click="toggle(a)"
+        >
           <AppIcon v-if="a.done" name="check" :size="16" />
         </button>
 
@@ -297,6 +303,15 @@ onMounted(load);
   justify-content: center;
   transition: all 0.25s ease;
   margin-top: 2px;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Perbesar area sentuh menjadi 44x44 px tanpa mengubah ukuran visual */
+.check::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
 }
 
 .check:hover {

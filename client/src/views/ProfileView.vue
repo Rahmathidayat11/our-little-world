@@ -434,6 +434,11 @@ onMounted(load);
 }
 
 @media (max-width: 640px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
   /* Baris kode pasangan menumpuk agar tombol Salin/WA tidak terpotong */
   .code-row {
     flex-direction: column;

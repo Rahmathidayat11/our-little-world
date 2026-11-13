@@ -243,6 +243,11 @@ onMounted(load);
 }
 
 @media (max-width: 640px) {
+  .answers-grid {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+  }
+
   .date-nav {
     justify-content: space-between;
     gap: 0.35rem;

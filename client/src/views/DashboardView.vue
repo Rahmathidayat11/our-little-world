@@ -307,6 +307,11 @@ onMounted(async () => {
 }
 
 @media (max-width: 640px) {
+  .two-col {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+  }
+
   .hero {
     gap: 1rem;
   }
