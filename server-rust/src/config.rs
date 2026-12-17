@@ -109,7 +109,14 @@ pub fn load_settings() -> Settings {
         },
         dist_dir: {
             let dir = std::env::var("DIST_DIR").unwrap_or_else(|_| "client/dist".to_string());
-            let p = PathBuf::from(&dir);
+            let mut p = PathBuf::from(&dir);
+            // Jalankan dari root repo (client/dist) maupun dari server-rust (../client/dist).
+            if !p.is_dir() {
+                let alt = PathBuf::from("..").join(&p);
+                if alt.is_dir() {
+                    p = alt;
+                }
+            }
             if p.is_dir() { Some(p) } else { None }
         },
         timezone_name: std::env::var("TIMEZONE")

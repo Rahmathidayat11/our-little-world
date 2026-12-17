@@ -30,6 +30,8 @@ const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
 const success = ref('');
+const joinCode = ref('');
+const joining = ref(false);
 
 async function load() {
   loading.value = true;
@@ -71,6 +73,25 @@ function shareViaWhatsApp() {
   if (!couple.value?.code) return;
   const text = `Ayo masuk ke dunia kecil kita. Daftar di website ini lalu masukkan kode pasangan: ${couple.value.code}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+/** Hubungkan akun ini ke pasangan lewat kode pasangan. */
+async function joinCouple() {
+  const code = joinCode.value.trim();
+  if (!code || joining.value) return;
+  error.value = '';
+  joining.value = true;
+  try {
+    await api.post('/profile/couple/join', { code });
+    joinCode.value = '';
+    await load();
+    success.value = 'Berhasil terhubung dengan pasangan';
+    setTimeout(() => (success.value = ''), 2500);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    joining.value = false;
+  }
 }
 
 async function handleAvatar(event) {
@@ -188,8 +209,8 @@ onMounted(load);
 
             <div v-if="couple" class="couple-code">
               <p class="muted">
-                Bagikan kode ini kepada pasanganmu. Setelah ia mendaftar dengan kode ini, kalian
-                langsung terhubung.
+                Bagikan kode ini kepada pasanganmu. Ia bisa memakainya saat mendaftar, atau
+                memasukkannya di kolom kode pasangan di halaman Profil miliknya.
               </p>
               <div class="code-row">
                 <code class="code-value">{{ couple.code }}</code>
@@ -210,6 +231,27 @@ onMounted(load);
                 Menunggu pasangan bergabung ({{ couple.member_count }} dari {{ couple.max_members }}).
               </p>
             </div>
+
+            <form v-if="couple && !couple.connected" class="join-box" @submit.prevent="joinCouple">
+              <label for="joinCode">Punya kode dari pasanganmu?</label>
+              <div class="join-row">
+                <input
+                  id="joinCode"
+                  v-model="joinCode"
+                  class="input"
+                  type="text"
+                  placeholder="LOVE-XXXXXX"
+                  autocomplete="off"
+                />
+                <button class="btn btn-primary btn-sm" type="submit" :disabled="joining">
+                  {{ joining ? 'Menghubungkan...' : 'Hubungkan' }}
+                </button>
+              </div>
+              <small class="muted">
+                Masukkan kode pasangan setelah daftar. Kamu dan pasanganmu akan berbagi satu dunia
+                yang sama.
+              </small>
+            </form>
 
             <div v-if="partners.length" class="partner-list">
               <div v-for="p in partners" :key="p.id" class="partner">
@@ -377,6 +419,33 @@ onMounted(load);
   margin-bottom: 1rem;
   padding-bottom: 1rem;
   border-bottom: 1.5px dashed var(--pink-100);
+}
+
+.join-box {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1.5px dashed var(--pink-100);
+}
+
+.join-box label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-mid);
+  margin-bottom: 0.45rem;
+}
+
+.join-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.join-row .input {
+  flex: 1;
+  text-transform: uppercase;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
 }
 
 .code-row {

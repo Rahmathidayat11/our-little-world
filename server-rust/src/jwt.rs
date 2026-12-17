@@ -141,7 +141,9 @@ pub async fn auth_middleware(
 ) -> Result<Response, AppError> {
     let path = req.uri().path().to_string();
     let is_api = path == "/api" || path.starts_with("/api/");
-    let public_api = path.starts_with("/api/auth/login")
+    let public_api = path == "/api"
+        || path == "/api/"
+        || path.starts_with("/api/auth/login")
         || path.starts_with("/api/auth/register")
         || path.starts_with("/api/health")
         || path.starts_with("/api/ready");

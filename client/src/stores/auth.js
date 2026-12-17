@@ -23,14 +23,14 @@ export const useAuthStore = defineStore('auth', () => {
     return data.user;
   }
 
+  /** Daftar tanpa kode pasangan → server membuat kode pasangan otomatis. */
   async function register(username, password, displayName, inviteCode) {
-    const data = await api.post(
-      '/auth/register',
-      { username, password, display_name: displayName, invite_code: inviteCode },
-      { auth: false }
-    );
+    const body = { username, password, display_name: displayName };
+    if (inviteCode) body.invite_code = inviteCode;
+
+    const data = await api.post('/auth/register', body, { auth: false });
     setSession(data);
-    return data.user;
+    return data;
   }
 
   /** Pulihkan sesi dari token tersimpan saat aplikasi dimuat. */

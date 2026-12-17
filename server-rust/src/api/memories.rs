@@ -18,8 +18,8 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
-        .route("/{memory_id}", get(get_one).put(update).delete(remove))
-        .route("/{memory_id}/photo", get(photo))
+        .route("/:memory_id", get(get_one).put(update).delete(remove))
+        .route("/:memory_id/photo", get(photo))
 }
 
 const CACHE_HEADER: &str = "private, max-age=31536000, immutable";

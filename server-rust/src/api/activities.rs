@@ -16,8 +16,8 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
-        .route("/{activity_id}", get(get_one).put(update).delete(remove))
-        .route("/{activity_id}/toggle", patch(toggle))
+        .route("/:activity_id", get(get_one).put(update).delete(remove))
+        .route("/:activity_id/toggle", patch(toggle))
 }
 
 fn not_found() -> AppError {

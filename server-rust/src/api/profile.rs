@@ -3,7 +3,7 @@
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -20,7 +20,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/users", get(users))
         .route("/couple", get(couple))
-        .route("/users/{user_id}/avatar", get(avatar))
+        .route("/couple/join", post(join_couple))
+        .route("/users/:user_id/avatar", get(avatar))
         .route("/", get(me).put(update))
 }
 
@@ -58,6 +59,92 @@ async fn couple(
         "member_count": member_count,
         "max_members": MAX_COUPLE_MEMBERS,
         "connected": connected,
+    })))
+}
+
+#[derive(Deserialize)]
+struct JoinPayload {
+    code: String,
+}
+
+/// Hubungkan akun ini ke pasangan milik orang lain lewat kode pasangan.
+/// Dipakai user yang mendaftar tanpa kode (punya pasangan kosong sendiri).
+async fn join_couple(
+    Extension(current): Extension<CurrentUser>,
+    Json(payload): Json<JoinPayload>,
+) -> Result<impl IntoResponse, AppError> {
+    let code = crate::security::normalize_couple_code(&payload.code);
+    if code.is_empty() {
+        return Err(AppError::validation("Kode pasangan wajib diisi."));
+    }
+
+    let current_couple = couple_of(&current)?;
+    let target_couple = shared::couple_by_code(&code)
+        .await?
+        .ok_or_else(|| AppError::forbidden("Kode pasangan salah."))?;
+
+    if target_couple == current_couple {
+        return Err(AppError::conflict("Kamu sudah berada di pasangan ini."));
+    }
+
+    if shared::couple_member_count(current_couple).await? >= MAX_COUPLE_MEMBERS {
+        return Err(AppError::conflict(
+            "Kamu sudah terhubung dengan pasangan. Keluar dulu sebelum bergabung ke pasangan lain.",
+        ));
+    }
+
+    if shared::couple_member_count(target_couple).await? >= MAX_COUPLE_MEMBERS {
+        return Err(AppError::forbidden(
+            "Kode pasangan ini sudah dipakai. Setiap pasangan hanya untuk dua orang.",
+        ));
+    }
+
+    let pool = db::get_pool().await?;
+    let mut txn = pool.begin().await?;
+
+    // Pindahkan seluruh konten milik pasangan lama ke pasangan tujuan.
+    for table in [
+        "memories",
+        "letters",
+        "open_when",
+        "activities",
+        "important_dates",
+        "surprises",
+        "songs",
+    ] {
+        sqlx::query(&format!("UPDATE {table} SET couple_id = $1 WHERE couple_id = $2"))
+            .bind(target_couple)
+            .bind(current_couple)
+            .execute(&mut *txn)
+            .await?;
+    }
+
+    sqlx::query("UPDATE users SET couple_id = $1 WHERE id = $2")
+        .bind(target_couple)
+        .bind(current.id)
+        .execute(&mut *txn)
+        .await?;
+
+    // Pasangan lama kini kosong → hapus (konten harian ikut terhapus via cascade).
+    let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE couple_id = $1")
+        .bind(current_couple)
+        .fetch_one(&mut *txn)
+        .await?;
+    if remaining == 0 {
+        sqlx::query("DELETE FROM couples WHERE id = $1")
+            .bind(current_couple)
+            .execute(&mut *txn)
+            .await?;
+    }
+
+    txn.commit().await?;
+
+    let member_count = shared::couple_member_count(target_couple).await?;
+    Ok(Json(json!({
+        "code": code,
+        "member_count": member_count,
+        "max_members": MAX_COUPLE_MEMBERS,
+        "connected": member_count >= MAX_COUPLE_MEMBERS,
     })))
 }
 

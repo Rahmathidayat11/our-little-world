@@ -16,6 +16,15 @@ const inviteCode = ref('');
 const error = ref('');
 const loading = ref(false);
 
+/** Kode pasangan yang dibuat otomatis untuk akun baru (tanpa kode pasangan). */
+const createdCode = ref('');
+const copied = ref(false);
+
+function gotoApp() {
+  const redirect = route.query.redirect;
+  router.push(typeof redirect === 'string' ? redirect : { name: 'dashboard' });
+}
+
 async function submit() {
   error.value = '';
   loading.value = true;
@@ -23,16 +32,35 @@ async function submit() {
   try {
     if (mode.value === 'login') {
       await auth.login(username.value, password.value);
+      gotoApp();
     } else {
-      await auth.register(username.value, password.value, displayName.value, inviteCode.value);
+      const data = await auth.register(
+        username.value,
+        password.value,
+        displayName.value,
+        inviteCode.value
+      );
+      // Akun baru tanpa kode → tampilkan kode pasangan yang dibuat server.
+      if (data.couple_code && !data.joined_existing) {
+        createdCode.value = data.couple_code;
+      } else {
+        gotoApp();
+      }
     }
-
-    const redirect = route.query.redirect;
-    router.push(typeof redirect === 'string' ? redirect : { name: 'dashboard' });
   } catch (e) {
     error.value = e.message;
   } finally {
     loading.value = false;
+  }
+}
+
+async function copyCreatedCode() {
+  try {
+    await navigator.clipboard.writeText(createdCode.value);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 2000);
+  } catch {
+    error.value = 'Gagal menyalin kode. Salin secara manual.';
   }
 }
 
@@ -57,7 +85,22 @@ function switchMode() {
         <button :class="{ active: mode === 'register' }" @click="mode = 'register'">Daftar</button>
       </div>
 
-      <form @submit.prevent="submit">
+      <div v-if="createdCode" class="created-box">
+        <h2 class="created-title">Akunmu siap!</h2>
+        <p class="muted">
+          Ini kode pasanganmu. Bagikan ke pasanganmu supaya ia bisa bergabung — atau masukkan
+          kode pasanganmu nanti di halaman Profil.
+        </p>
+        <div class="code-row">
+          <code class="code-value">{{ createdCode }}</code>
+          <button class="btn btn-soft btn-sm" @click="copyCreatedCode">
+            {{ copied ? 'Tersalin' : 'Salin' }}
+          </button>
+        </div>
+        <button class="btn btn-primary full" @click="gotoApp">Masuk ke dunia kita</button>
+      </div>
+
+      <form v-else @submit.prevent="submit">
         <div v-if="error" class="alert alert-error">{{ error }}</div>
 
         <div v-if="mode === 'register'" class="field">
@@ -71,23 +114,6 @@ function switchMode() {
           />
         </div>
 
-        <div v-if="mode === 'register'" class="field">
-          <label for="inviteCode">Kode Pasangan</label>
-          <input
-            id="inviteCode"
-            v-model="inviteCode"
-            class="input"
-            type="text"
-            placeholder="Contoh: LOVE-7K2Q4M"
-            autocomplete="off"
-            required
-          />
-          <small class="muted">
-            Website ini hanya untuk kita berdua. Kode berasal dari pasanganmu
-            (contoh: LOVE-7K2Q4M). Tanpa kode yang benar, pendaftaran akan ditolak.
-          </small>
-        </div>
-
         <div class="field">
           <label for="username">Username</label>
           <input
@@ -95,10 +121,13 @@ function switchMode() {
             v-model="username"
             class="input"
             type="text"
-            placeholder="Username kamu"
+            placeholder="Username unik kamu"
             autocomplete="username"
             required
           />
+          <small v-if="mode === 'register'" class="muted">
+            Username harus unik — tidak boleh sama dengan pengguna lain.
+          </small>
         </div>
 
         <div class="field">
@@ -108,10 +137,26 @@ function switchMode() {
             v-model="password"
             class="input"
             type="password"
-            placeholder="Minimal 6 karakter"
+            :placeholder="mode === 'login' ? 'Password kamu' : 'Minimal 8 karakter'"
             :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
             required
           />
+        </div>
+
+        <div v-if="mode === 'register'" class="field">
+          <label for="inviteCode">Kode Pasangan (opsional)</label>
+          <input
+            id="inviteCode"
+            v-model="inviteCode"
+            class="input"
+            type="text"
+            placeholder="Contoh: LOVE-7K2Q4M"
+            autocomplete="off"
+          />
+          <small class="muted">
+            Belum punya pasangan? Biarkan kosong — kamu tetap bisa daftar dan akan mendapat kode
+            pasangan sendiri. Kode milik pasanganmu bisa dimasukkan nanti di halaman Profil.
+          </small>
         </div>
 
         <button class="btn btn-primary full" type="submit" :disabled="loading">
@@ -119,7 +164,7 @@ function switchMode() {
         </button>
       </form>
 
-      <p class="switch">
+      <p v-if="!createdCode" class="switch">
         {{ mode === 'login' ? 'Belum punya akun?' : 'Sudah punya akun?' }}
         <button @click="switchMode">
           {{ mode === 'login' ? 'Daftar sekarang' : 'Masuk di sini' }}
@@ -204,6 +249,42 @@ function switchMode() {
 .full {
   width: 100%;
   margin-top: 0.4rem;
+}
+
+.created-box {
+  text-align: center;
+}
+
+.created-title {
+  font-size: 1.15rem;
+  margin-bottom: 0.4rem;
+  color: var(--text-dark);
+}
+
+.created-box .muted {
+  font-size: 0.82rem;
+  color: var(--text-soft);
+  line-height: 1.55;
+}
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1rem 0 1.2rem;
+}
+
+.code-value {
+  flex: 1;
+  padding: 0.6rem 0.8rem;
+  background: var(--pink-50);
+  border: 1.5px dashed var(--pink-200);
+  border-radius: var(--radius-sm);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-dark);
 }
 
 .switch {

@@ -62,13 +62,13 @@ pub async fn get_pool() -> Result<&'static PgPool, AppError> {
 /// Skema idempoten — persis `SCHEMA_SQL` + `EXTRA_DDL` dari Python.
 const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS couples (
-  id         SERIAL PRIMARY KEY,
+  id         BIGSERIAL PRIMARY KEY,
   code       TEXT NOT NULL UNIQUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS users (
-  id            SERIAL PRIMARY KEY,
-  couple_id     INTEGER REFERENCES couples(id) ON DELETE CASCADE,
+  id            BIGSERIAL PRIMARY KEY,
+  couple_id     BIGINT REFERENCES couples(id) ON DELETE CASCADE,
   username      TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   display_name  TEXT NOT NULL,
@@ -77,9 +77,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS memories (
-  id          SERIAL PRIMARY KEY,
-  couple_id   INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id          BIGSERIAL PRIMARY KEY,
+  couple_id   BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   memory_date TEXT,
   description TEXT,
@@ -87,9 +87,9 @@ CREATE TABLE IF NOT EXISTS memories (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS letters (
-  id         SERIAL PRIMARY KEY,
-  couple_id  INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         BIGSERIAL PRIMARY KEY,
+  couple_id  BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title      TEXT NOT NULL,
   recipient  TEXT,
   content    TEXT NOT NULL,
@@ -98,46 +98,46 @@ CREATE TABLE IF NOT EXISTS letters (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS open_when (
-  id         SERIAL PRIMARY KEY,
-  couple_id  INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         BIGSERIAL PRIMARY KEY,
+  couple_id  BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   category   TEXT NOT NULL,
   title      TEXT NOT NULL,
   content    TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS daily_questions (
-  id            SERIAL PRIMARY KEY,
+  id            BIGSERIAL PRIMARY KEY,
   question      TEXT NOT NULL,
   question_date TEXT NOT NULL UNIQUE,
-  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_by    BIGINT REFERENCES users(id) ON DELETE SET NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS daily_answers (
-  id          SERIAL PRIMARY KEY,
-  couple_id   INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  question_id INTEGER NOT NULL REFERENCES daily_questions(id) ON DELETE CASCADE,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id          BIGSERIAL PRIMARY KEY,
+  couple_id   BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  question_id BIGINT NOT NULL REFERENCES daily_questions(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   answer      TEXT NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (question_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS activities (
-  id          SERIAL PRIMARY KEY,
-  couple_id   INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id          BIGSERIAL PRIMARY KEY,
+  couple_id   BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   description TEXT,
   done        INTEGER NOT NULL DEFAULT 0,
-  done_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  done_by     BIGINT REFERENCES users(id) ON DELETE SET NULL,
   done_at     TEXT,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS important_dates (
-  id         SERIAL PRIMARY KEY,
-  couple_id  INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         BIGSERIAL PRIMARY KEY,
+  couple_id  BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title      TEXT NOT NULL,
   date       TEXT NOT NULL,
   type       TEXT NOT NULL DEFAULT 'lainnya',
@@ -146,18 +146,18 @@ CREATE TABLE IF NOT EXISTS important_dates (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS surprises (
-  id          SERIAL PRIMARY KEY,
-  couple_id   INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id          BIGSERIAL PRIMARY KEY,
+  couple_id   BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   content     TEXT NOT NULL,
   reveal_date TEXT NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS songs (
-  id         SERIAL PRIMARY KEY,
-  couple_id  INTEGER REFERENCES couples(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         BIGSERIAL PRIMARY KEY,
+  couple_id  BIGINT REFERENCES couples(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title      TEXT NOT NULL,
   artist     TEXT,
   url        TEXT NOT NULL,
@@ -175,7 +175,7 @@ CREATE INDEX IF NOT EXISTS idx_songs_couple      ON songs (couple_id);
 "#;
 
 const EXTRA_DDL: &str = r#"
-ALTER TABLE daily_questions ADD COLUMN IF NOT EXISTS couple_id INTEGER
+ALTER TABLE daily_questions ADD COLUMN IF NOT EXISTS couple_id BIGINT
   REFERENCES couples(id) ON DELETE CASCADE;
 ALTER TABLE daily_questions DROP CONSTRAINT IF EXISTS daily_questions_question_date_key;
 
@@ -186,6 +186,52 @@ ALTER TABLE users ALTER COLUMN password_hash TYPE TEXT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_lower
   ON users (lower(username));
+
+-- Migrasi tipe: database lama (buatan backend Python) memakai INTEGER/int4,
+-- sedangkan aplikasi mendekode ID sebagai i64. Selaraskan ke BIGINT.
+ALTER TABLE couples          ALTER COLUMN id TYPE BIGINT;
+ALTER TABLE users            ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT;
+ALTER TABLE memories         ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE letters          ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE open_when        ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE daily_questions  ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN created_by TYPE BIGINT;
+ALTER TABLE daily_answers    ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN question_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE activities       ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT,
+                             ALTER COLUMN done_by TYPE BIGINT;
+ALTER TABLE important_dates  ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE surprises        ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+ALTER TABLE songs            ALTER COLUMN id TYPE BIGINT,
+                             ALTER COLUMN couple_id TYPE BIGINT,
+                             ALTER COLUMN user_id TYPE BIGINT;
+
+ALTER SEQUENCE IF EXISTS couples_id_seq          AS BIGINT;
+ALTER SEQUENCE IF EXISTS users_id_seq            AS BIGINT;
+ALTER SEQUENCE IF EXISTS memories_id_seq         AS BIGINT;
+ALTER SEQUENCE IF EXISTS letters_id_seq          AS BIGINT;
+ALTER SEQUENCE IF EXISTS open_when_id_seq        AS BIGINT;
+ALTER SEQUENCE IF EXISTS daily_questions_id_seq  AS BIGINT;
+ALTER SEQUENCE IF EXISTS daily_answers_id_seq    AS BIGINT;
+ALTER SEQUENCE IF EXISTS activities_id_seq       AS BIGINT;
+ALTER SEQUENCE IF EXISTS important_dates_id_seq  AS BIGINT;
+ALTER SEQUENCE IF EXISTS surprises_id_seq        AS BIGINT;
+ALTER SEQUENCE IF EXISTS songs_id_seq            AS BIGINT;
 "#;
 
 pub async fn init_schema() -> Result<(), AppError> {

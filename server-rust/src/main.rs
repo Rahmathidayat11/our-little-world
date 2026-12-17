@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::timeout::TimeoutLayer;
 
 use olw_server::api;
@@ -96,6 +97,8 @@ fn build_router() -> Router {
         ]);
 
     let api_router = Router::new()
+        // Info root API (publik).
+        .route("/", get(api_root))
         // Health check publik.
         .route("/health", get(api::health::health))
         .route("/ready", get(api::health::ready))
@@ -103,33 +106,46 @@ fn build_router() -> Router {
         .route("/auth/register", axum::routing::post(api::auth::register))
         .route("/auth/me", axum::routing::get(api::auth::me))
         .route("/auth/logout", axum::routing::post(api::auth::logout))
-        .merge(api::dashboard::router())
-        .merge(api::memories::router())
-        .merge(api::letters::router())
-        .merge(api::open_when::router())
-        .merge(api::daily_question::router())
-        .merge(api::activities::router())
-        .merge(api::important_dates::router())
-        .merge(api::surprises::router())
-        .merge(api::songs::router())
-        .merge(api::profile::router())
-        // Semua route API butuh auth kecuali yang publik (health, ready, login, register).
-        .layer(middleware::from_fn_with_state(state.clone(), jwt::auth_middleware))
+        .nest("/dashboard", api::dashboard::router())
+        .nest("/memories", api::memories::router())
+        .nest("/letters", api::letters::router())
+        .nest("/open-when", api::open_when::router())
+        .nest("/daily-question", api::daily_question::router())
+        .nest("/activities", api::activities::router())
+        .nest("/important-dates", api::important_dates::router())
+        .nest("/surprises", api::surprises::router())
+        .nest("/songs", api::songs::router())
+        .nest("/profile", api::profile::router())
+        // Batas ukuran body (upload foto/avatar).
         .layer(RequestBodyLimitLayer::new(MAX_BODY_BYTES as usize));
 
-    let router = Router::new()
-        .route("/api", get(api_root))
-        .nest("/api", api_router)
-        .fallback(spa_fallback)
+    // Auth middleware dipasang di router luar: saat di dalam `nest`, path sudah
+    // kehilangan prefix "/api" sehingga pengecekan path harus melihat URI asli.
+    let mut router = Router::new().nest("/api", api_router);
+
+    // Serve file statis hasil build Vite; path tak dikenal → index.html (SPA).
+    match (state.serve_client, state.dist_dir.clone()) {
+        (true, Some(dir)) => {
+            let index = dir.join("index.html");
+            // `fallback` (bukan `not_found_service`) supaya index.html disajikan
+            // dengan status 200, bukan tetap 404.
+            router = router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+        }
+        _ => {
+            router = router.fallback(spa_fallback);
+        }
+    }
+
+    router
+        // Semua route API butuh auth kecuali yang publik (health, ready, login, register).
+        .layer(middleware::from_fn_with_state(state.clone(), jwt::auth_middleware))
         .layer(cors)
         .layer(TimeoutLayer::new(Duration::from_secs(60)))
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             header::HeaderValue::from_static("nosniff"),
         ))
-        .with_state(state);
-
-    router
+        .with_state(state)
 }
 
 #[tokio::main]

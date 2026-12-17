@@ -81,21 +81,13 @@ pub async fn register(State(state): State<AppState>, headers: HeaderMap, Json(pa
     let username = payload.username.ok_or_else(|| AppError::validation("Username wajib diisi."))?;
     let password = payload.password.ok_or_else(|| AppError::validation("Password wajib diisi."))?;
     let display_name = payload.display_name.unwrap_or_default();
-    let invite_code = payload.invite_code.ok_or_else(|| AppError::validation("Kode pasangan wajib diisi."))?;
+    // Kode pasangan opsional: tanpa kode → akun berdiri sendiri dengan kode baru.
+    let invite_code = payload.invite_code.unwrap_or_default();
 
     let username = validate_username(&username)?;
     let password = validate_password(&password)?;
 
-    let code = normalize_couple_code(&invite_code);
-    let couple_id = shared::couple_by_code(&code).await?.ok_or_else(|| AppError::forbidden("Kode pasangan salah."))?;
-
-    // Pastikan pasangan belum penuh
-    let member_count = shared::couple_member_count(couple_id).await?;
-    if member_count >= MAX_COUPLE_MEMBERS {
-        return Err(AppError::forbidden("Kode pasangan ini sudah dipakai. Setiap pasangan hanya untuk dua orang."));
-    }
-
-    // Cek username unik (lowercase)
+    // Cek username unik (lowercase) — unik lintas seluruh pengguna.
     if shared::user_by_username(&username).await?.is_some() {
         return Err(AppError::conflict("Username sudah terdaftar."));
     }
@@ -107,33 +99,49 @@ pub async fn register(State(state): State<AppState>, headers: HeaderMap, Json(pa
         display_name.trim().to_string()
     };
 
-    let pool = db::get_pool().await?;
-    let row = sqlx::query_as::<_, (i64, String, String, Option<String>, chrono::DateTime<chrono::Utc>, bool)>(
-        "INSERT INTO users (couple_id, username, password_hash, display_name) VALUES ($1, $2, $3, $4) \
-         RETURNING id, username, display_name, bio, created_at, (avatar IS NOT NULL AND avatar <> '')",
-    )
-    .bind(couple_id)
-    .bind(&username)
-    .bind(password_hash)
-    .bind(&display_name)
-    .fetch_one(pool)
-    .await
-    .map_err(|e| {
-        if sqlx_is_unique_violation(&e) {
-            return AppError::conflict("Username sudah terdaftar.");
-        }
-        AppError::from(e)
-    })?;
+    let code = normalize_couple_code(&invite_code);
+    let joined_existing = !code.is_empty();
 
-    let (id, uname, dname, bio, created_at, has_avatar) = row;
-    let user = json!({
-        "id": id,
-        "username": uname,
-        "display_name": dname,
-        "bio": bio,
-        "created_at": ts(created_at),
-        "has_avatar": has_avatar,
-    });
+    let (id, couple_code) = if joined_existing {
+        // Bergabung ke pasangan milik orang lain lewat kode.
+        let couple_id = shared::couple_by_code(&code)
+            .await?
+            .ok_or_else(|| AppError::forbidden("Kode pasangan salah."))?;
+
+        let member_count = shared::couple_member_count(couple_id).await?;
+        if member_count >= MAX_COUPLE_MEMBERS {
+            return Err(AppError::forbidden("Kode pasangan ini sudah dipakai. Setiap pasangan hanya untuk dua orang."));
+        }
+
+        let pool = db::get_pool().await?;
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO users (couple_id, username, password_hash, display_name) VALUES ($1, $2, $3, $4) \
+             RETURNING id",
+        )
+        .bind(couple_id)
+        .bind(&username)
+        .bind(&password_hash)
+        .bind(&display_name)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| {
+            if sqlx_is_unique_violation(&e) {
+                return AppError::conflict("Username sudah terdaftar.");
+            }
+            AppError::from(e)
+        })?;
+
+        (id, Some(code))
+    } else {
+        // Tanpa kode: buat pasangan baru (kode otomatis) untuk akun ini.
+        let (_couple_id, id, code) =
+            shared::create_couple_with_user(&username, &password_hash, &display_name).await?;
+        (id, Some(code))
+    };
+
+    let user = shared::public_user_json_by_id(id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Gagal memuat data pengguna.".to_string()))?;
 
     let (token, _) = create_access_token(id, &username)?;
 
@@ -142,7 +150,8 @@ pub async fn register(State(state): State<AppState>, headers: HeaderMap, Json(pa
         Json(json!({
             "token": token,
             "user": user,
-            "joined_existing": true,
+            "couple_code": couple_code,
+            "joined_existing": joined_existing,
         })),
     ))
 }

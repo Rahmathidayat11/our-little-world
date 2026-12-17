@@ -16,7 +16,7 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
-        .route("/{message_id}", get(get_one).put(update).delete(remove))
+        .route("/:message_id", get(get_one).put(update).delete(remove))
 }
 
 fn not_found() -> AppError {
