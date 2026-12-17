@@ -1,1 +1,0 @@
-"""Skrip operasional backend Python."""

@@ -5,14 +5,12 @@
   "type": "module",
   "description": "Our Little World - website pribadi untuk pasangan",
   "scripts": {
-    "install:all": "npm --prefix client install && python -m pip install -r server-python/requirements-dev.txt",
     "dev": "concurrently -n api,client -c magenta,cyan \"npm run dev:api\" \"npm run dev:client\"",
-    "dev:api": "cd server-python && python -m app",
+    "dev:api": "cargo run --manifest-path server-rust/Cargo.toml --bin our-little-world-server",
     "dev:client": "npm --prefix client run dev",
-    "build": "npm --prefix client run build",
-    "start": "cd server-python && python -m app",
-    "bootstrap": "cd server-python && python -m app.scripts.bootstrap",
-    "reset": "cd server-python && python -m app.scripts.reset_data"
+    "build": "npm --prefix client run build && cargo build --release --manifest-path server-rust/Cargo.toml --bin our-little-world-server",
+    "start": "cargo run --release --manifest-path server-rust/Cargo.toml --bin our-little-world-server",
+    "bootstrap": "cargo run --release --manifest-path server-rust/Cargo.toml --bin olw-bootstrap --"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

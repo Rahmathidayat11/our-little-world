@@ -1,60 +1,64 @@
 # Panduan Deploy — Our Little World
 
-Aplikasi ini terdiri dari **satu container**: frontend Vue dibangun saat build,
-lalu dilayani oleh backend **FastAPI** dari folder `client/dist` pada domain
-yang sama. Database-nya **PostgreSQL** (Neon). Tidak perlu dua project, tidak
-perlu konfigurasi CORS tambahan, dan tidak perlu disk persisten.
+Backend: **Rust (Axum + sqlx)**. Frontend: **Vue 3 + Vite**. Database: **PostgreSQL (Neon)**.
+
+Dua pola deploy yang didukung:
 
 ```
-Browser ──> https://domainmu.com
-                 │
-                 ├── /api/*  → FastAPI
-                 └── sisanya → client/dist (Vue)
-                        │
-                        └──> PostgreSQL Neon
+A. Satu container (paling sederhana)
+   Browser ──> https://domainmu.com
+                    ├── /api/*  → binary Rust
+                    └── sisanya → client/dist (Vue)
+
+B. Terpisah (frontend Vercel + backend Koyeb)
+   Browser ──> https://domainmu.vercel.app
+                    ├── /api/*  → rewrite ke https://backend.koyeb.app
+                    └── sisanya → static Vue
 ```
+
+Vercel **tidak bisa** menjalankan binary Rust sebagai server; Vercel hanya
+menyajikan frontend statis. Backend tetap butuh host yang menjalankan container
+(Koyeb, Render, Fly.io, atau VPS).
 
 ---
 
 ## 1. Yang perlu disiapkan
 
-- **GitHub** — repo proyek di-push ke sini sebelum deploy.
+- **GitHub** — repo proyek.
 - **Akun Neon** (https://neon.tech) — PostgreSQL tier gratis.
-- **Akun Railway** (https://railway.app) **atau** **Render** (https://render.com)
-  — keduanya bisa menjalankan image Docker.
-- **Docker** hanya diperlukan bila ingin menguji image di komputer sendiri.
-  Untuk deploy, host yang membangun image dari `Dockerfile`.
+- **Host backend** — Koyeb (https://koyeb.com), Render, atau VPS Docker.
+- **Akun Vercel** (https://vercel.com) — khusus bila frontend dipisah.
+- **Rust stable** hanya bila ingin build lokal; host yang membangun image dari `Dockerfile`.
 
 ### Variabel lingkungan
 
 | Variabel | Contoh | Keterangan |
 |---|---|---|
 | `PORT` | `4000` | Biasanya diisi otomatis oleh host |
-| `NODE_ENV` | `production` | Mengaktifkan mode produksi |
+| `NODE_ENV` | `production` | Mengaktifkan validasi ketat (JWT_SECRET) |
 | `JWT_SECRET` | string acak ≥ 32 karakter | **Wajib** di produksi |
 | `JWT_EXPIRES_MINUTES` | `10080` | Masa berlaku token (menit), default 7 hari |
 | `DATABASE_URL` | `postgresql://...` | **Wajib**, connection string Neon (host `-pooler`) |
-| `DATABASE_SSL` | `true` | Wajib `true` untuk Neon |
 | `DB_POOL_MIN` / `DB_POOL_MAX` | `1` / `5` | Ukuran pool koneksi |
-| `DB_COMMAND_TIMEOUT` | `15` | Batas waktu satu query (detik) |
-| `CLIENT_ORIGIN` | `https://domainmu.com` | Opsional bila frontend & API satu domain |
+| `CLIENT_ORIGIN` | `https://domainmu.com` | Origin frontend yang diizinkan (pisahkan koma) |
 | `TIMEZONE` | `Asia/Jakarta` | Zona waktu "hari ini" (pertanyaan harian) |
 | `LOG_LEVEL` | `INFO` | Level log |
-| `SERVE_CLIENT` | `true` | Sajikan `client/dist` dari FastAPI |
+| `SERVE_CLIENT` | `true` | Sajikan `client/dist` dari binary Rust |
+| `DIST_DIR` | `client/dist` | Lokasi hasil build frontend |
+
+> TLS database otomatis aktif bila `DATABASE_URL` memakai `sslmode=require`.
 
 Buat `JWT_SECRET` acak:
 
-```powershell
-# PowerShell
-python -c "import secrets;print(secrets.token_hex(32))"
-```
-
 ```bash
-# Linux/Mac
-openssl rand -hex 32
+openssl rand -hex 32     # Linux/Mac
 ```
 
-> Jangan pernah commit `.env`. File itu sudah masuk `.gitignore`.
+```powershell
+-join ((48..57)+(97..102) | Get-Random -Count 64 | ForEach-Object {[char]$_})
+```
+
+> Jangan commit `.env`. Sudah masuk `.gitignore`.
 
 ---
 
@@ -62,52 +66,39 @@ openssl rand -hex 32
 
 1. Daftar di https://neon.tech → **Create project**.
 2. Pilih region terdekat (mis. **Singapore**).
-3. Buka **Dashboard → Connect** dan salin **Pooled connection**:
+3. **Dashboard → Connect** → salin **Pooled connection**:
    ```
    postgresql://user:password@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
    ```
-4. Gunakan host yang mengandung **`-pooler`** agar hemat koneksi.
-5. Tidak perlu membuat tabel manual. Skema dibuat otomatis saat server
-   pertama kali start (idempoten, aman untuk restart berulang).
+4. Tidak perlu membuat tabel manual — skema dibuat otomatis saat server start
+   (idempoten, aman untuk restart berulang).
 
 ---
 
-## 3. Deploy
+## 3. Deploy backend
 
-### Opsi A — Railway (paling singkat)
+### Opsi A — Koyeb (Docker)
 
 1. Push proyek ke GitHub.
-2. https://railway.app → **New Project → Deploy from GitHub repo** → pilih repo.
-3. Railway membaca `railway-python.json` dan membangun image dari `Dockerfile`
-   secara otomatis.
-4. Tab **Variables**, isi:
+2. https://app.koyeb.com → **Create Service → GitHub** → pilih repo.
+3. Builder: **Dockerfile**, port **4000**, health check `/api/health`.
+4. Isi environment:
    ```
    NODE_ENV=production
    JWT_SECRET=<hasil generate>
    DATABASE_URL=<connection string Neon pooled>
-   DATABASE_SSL=true
-   DB_POOL_MAX=5
    TIMEZONE=Asia/Jakarta
    ```
-5. **Settings → Networking → Generate Domain** untuk mendapat URL publik.
-6. Buka tab **Shell** (atau jalankan dari komputer, lihat langkah 4) untuk
-   membuat akun pertama.
+5. Deploy → catat URL `https://<service>-<org>.koyeb.app`.
 
-### Opsi B — Render
+### Opsi B — Render (Blueprint / Docker)
 
-1. Push proyek ke GitHub.
-2. https://render.com → **New → Blueprint** → pilih repo ini.
-   Render membaca `render-python.yaml` (`runtime: docker`).
-3. Saat diminta, isi `DATABASE_URL`, `JWT_SECRET`, dan `CLIENT_ORIGIN`
-   (nilai bertanda `sync: false`).
-4. Setelah deploy, buka **Shell** Render dan jalankan langkah 4.
+1. https://render.com → **New → Web Service** → pilih repo, runtime **Docker**.
+2. Dockerfile di root, health check `/api/health`, port 4000.
+3. Isi environment yang sama seperti di atas.
 
-Alternatif manual: **New → Web Service**, pilih **Docker** sebagai runtime,
-`Dockerfile` di root, health check `/api/health`.
-
-> Catatan tier gratis Render: service tidur setelah ~15 menit tanpa kunjungan.
-> Permintaan pertama setelah tidur butuh beberapa detik untuk bangun.
-> Database tetap aman.
+> Tier gratis Render tidur setelah ~15 menit idle; permintaan pertama butuh
+> beberapa detik untuk bangun.
 
 ### Opsi C — VPS dengan Docker
 
@@ -119,12 +110,11 @@ docker run -d --name our-little-world --restart unless-stopped \
   -e NODE_ENV=production \
   -e JWT_SECRET=<hasil generate> \
   -e DATABASE_URL='postgresql://...' \
-  -e DATABASE_SSL=true \
   -e TIMEZONE=Asia/Jakarta \
   our-little-world
 ```
 
-Lalu pasang reverse proxy Nginx + HTTPS:
+Reverse proxy Nginx + HTTPS:
 
 ```nginx
 server {
@@ -147,84 +137,109 @@ sudo certbot --nginx -d domainmu.com
 
 ---
 
-## 4. Membuat akun pertama (WAJIB, sekali saja)
+## 4. Deploy frontend ke Vercel
 
-Database baru belum punya kode pasangan, sehingga belum ada jalan masuk.
-Jalankan **satu kali** dari komputer (database Neon bisa diakses dari mana saja)
-atau dari Shell host:
+Frontend memanggil API lewat path relatif `/api`, jadi Vercel cukup me-rewrite
+`/api/*` ke backend.
 
-```powershell
-cd server-python
-$env:DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"
-$env:DATABASE_SSL="true"
-$env:JWT_SECRET="<secret-yang-sama-dengan-host>"
-python -m app.scripts.bootstrap --username namamu --password rahasia123 --name "Namamu"
-```
+1. Buat `vercel.json` di root repo:
 
-Perintah ini menampilkan **KODE PASANGAN** (contoh `LOVE-7K2Q4M`). Simpan kode
-itu; pasanganmu memasukkannya di halaman **Daftar** untuk terhubung.
+   ```json
+   {
+     "$schema": "https://openapi.vercel.sh/vercel.json",
+     "buildCommand": "npm --prefix client run build",
+     "outputDirectory": "client/dist",
+     "framework": "vite",
+     "rewrites": [
+       {
+         "source": "/api/(.*)",
+         "destination": "https://BACKEND-ANDA.koyeb.app/api/$1"
+       },
+       { "source": "/((?!api/).*)", "destination": "/index.html" }
+     ]
+   }
+   ```
 
-Melihat status tanpa mengubah apa pun:
+   Ganti `https://BACKEND-ANDA.koyeb.app` dengan URL backend dari langkah 3.
 
-```powershell
-python -m app.scripts.bootstrap
-```
+2. Deploy:
 
-> Bootstrap hanya berjalan bila database belum punya pasangan sama sekali.
-> Ini mencegah pembuatan dunia baru tanpa sengaja.
+   ```bash
+   npx vercel --prod            # interaktif (login sekali)
+   npx vercel --prod --token $env:VERCEL_TOKEN   # non-interaktif
+   ```
+
+   Atau di dashboard: **Add New → Project** → import repo → deploy.
+
+3. Pastikan `CLIENT_ORIGIN` di backend memuat domain Vercel, mis.
+   `CLIENT_ORIGIN=https://domainmu.vercel.app`, lalu redeploy backend.
+
+> Karena `/api` di-proxy oleh Vercel, request tetap same-origin sehingga tidak
+> ada masalah CORS pada browser.
 
 ---
 
-## 5. Setelah deploy — cek cepat
+## 5. Membuat akun pertama (sekali saja)
 
-- `https://domainmu.com/api/health` → `{"status":"ok","app":"Our Little World"}`
-- `https://domainmu.com/` → halaman login muncul.
+Jalankan dari komputer (Neon bisa diakses dari mana saja) atau dari shell host:
+
+```powershell
+$env:DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"
+$env:JWT_SECRET="<secret-yang-sama-dengan-host>"
+npm run bootstrap -- --username namamu --password rahasia123 --display-name "Namamu"
+```
+
+Setara dengan binary langsung:
+
+```bash
+cd server-rust
+cargo run --release --bin olw-bootstrap -- --username namamu --password rahasia123
+```
+
+Perintah ini mencetak **KODE PASANGAN** (contoh `LOVE-7K2Q4M`). Pasanganmu
+memasukkannya di halaman **Daftar** untuk terhubung.
+
+---
+
+## 6. Setelah deploy — cek cepat
+
+- `https://backend/api/health` → `{"status":"ok","app":"Our Little World"}`
+- `https://domainmu.vercel.app/` → halaman login muncul.
 - Login dengan akun hasil bootstrap → menu **Profil** menampilkan kode pasangan.
 - Daftarkan akun kedua memakai kode tersebut → pastikan keduanya terhubung.
-- Coba tambah satu kenangan (dengan foto), satu surat, dan satu aktivitas.
+- Tambah satu kenangan (dengan foto), satu surat, satu aktivitas.
 
 ---
 
-## 6. Domain sendiri
+## 7. Domain sendiri
 
-1. Deploy dulu sampai mendapat URL host.
-2. Di dashboard host: **Settings → Domains → Add** → isi domainmu.
-3. Pasang record DNS yang diminta (biasanya `CNAME` ke host, atau
-   `A` ke IP yang diberikan).
-4. Tunggu propagasi; HTTPS diterbitkan otomatis.
-5. Bila memakai domain terpisah dari frontend, perbarui `CLIENT_ORIGIN` menjadi
-   `https://domainmu.com` lalu redeploy.
+1. Deploy sampai mendapat URL host.
+2. **Vercel:** Project → **Settings → Domains → Add** → ikuti record DNS.
+3. **Koyeb:** Service → **Settings → Domains → Add** → arahkan CNAME.
+4. HTTPS diterbitkan otomatis oleh kedua platform.
+5. Bila domain frontend berubah, perbarui `CLIENT_ORIGIN` di backend.
 
 ---
 
-## 7. Perawatan
+## 8. Perawatan
 
-- **Mengosongkan data uji tanpa menghapus akun:**
-  ```powershell
-  cd server-python
-  python -m app.scripts.reset_data            # pratinjau
-  python -m app.scripts.reset_data --confirm  # benar-benar menghapus
-  ```
-  Akun yang dipertahankan bisa diatur lewat `KEEP_USERNAMES=bunga,kibou`.
-- **Backup:** Neon menyimpan riwayat otomatis. Untuk backup manual, gunakan
-  fitur **Backups** di dashboard Neon.
-- **Restart aman:** skema dibuat ulang dengan `IF NOT EXISTS`, tidak menghapus
-  data.
-- **Login dibatasi** 10 percobaan / 15 menit per IP dan per kombinasi
-  IP+username; unggahan 40 / 10 menit. Bila terkena "Terlalu banyak percobaan",
-  tunggu 15 menit atau restart server (penghitung disimpan di memori proses).
+- **Backup:** Neon menyimpan riwayat otomatis; gunakan fitur **Backups** untuk snapshot manual.
+- **Restart aman:** skema dibuat ulang dengan `IF NOT EXISTS`, tidak menghapus data.
+- **Rate limit:** login 10 percobaan / 15 menit per IP, register 10 / jam per IP,
+  unggahan 40 / 10 menit per user. Penghitung disimpan di memori proses — restart
+  server mengosongkannya.
+- **Build ulang tanpa cache:** `docker build --no-cache -t our-little-world .`
 
 ---
 
-## 8. Ringkasan perbandingan
+## 9. Ringkasan perbandingan
 
-| | Railway | Render | VPS |
+| | Koyeb (container) | Render (container) | Vercel (frontend saja) |
 |---|---|---|---|
-| Kemudahan | Termudah | Mudah | Perlu setup |
-| Build | Docker otomatis | Docker otomatis | Docker manual |
-| Butuh kartu kredit | Ya | Ya (verifikasi) | Ya |
-| Database | Neon | Neon | Neon |
-| Domain kustom + HTTPS | Ya | Ya | Ya (Certbot) |
-| Biaya | Kredit awal, lalu berbayar | Gratis (tidur saat idle) | Bulanan |
+| Menjalankan Rust | Ya | Ya | Tidak |
+| Build | Docker otomatis | Docker otomatis | Static Vite |
+| Database | Neon | Neon | — (lewat backend) |
+| HTTPS & domain | Ya | Ya | Ya |
+| Catatan | — | Tidur saat idle | Butuh backend terpisah |
 
-Untuk pemakaian berdua, **Railway/Render + Neon free** sudah cukup.
+Untuk pemakaian berdua: **frontend Vercel + backend Koyeb + Neon free** sudah cukup.
