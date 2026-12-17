@@ -1,8 +1,8 @@
 //! Surat — setara `server-python/app/api/letters.py`.
 
-use axum::extract::{Path, State};
+use axum::extract::Path;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -46,23 +46,17 @@ fn row_to_item(r: &sqlx::postgres::PgRow) -> ApiResult<Value> {
     }))
 }
 
-fn favorite_flag(value: &Option<serde_json::Value>) -> i32 {
+/// `None` (field tidak dikirim) = pertahankan nilai lama, bukan reset ke 0.
+fn favorite_flag(value: &Option<serde_json::Value>, existing: i32) -> i32 {
     match value {
-        Some(serde_json::Value::Bool(b)) => {
-            if *b {
-                1
-            } else {
-                0
-            }
+        Some(serde_json::Value::Bool(b)) => i32::from(*b),
+        Some(serde_json::Value::Number(n)) => i32::from(n.as_i64().unwrap_or(0) != 0),
+        Some(serde_json::Value::String(s)) => {
+            let s = s.trim();
+            i32::from(s == "1" || s.eq_ignore_ascii_case("true"))
         }
-        Some(serde_json::Value::Number(n)) => {
-            if n.as_i64().unwrap_or(0) != 0 {
-                1
-            } else {
-                0
-            }
-        }
-        _ => 0,
+        Some(serde_json::Value::Null) => 0,
+        _ => existing,
     }
 }
 
@@ -180,18 +174,29 @@ async fn update(
     .await
     ?
     .ok_or_else(not_found)?;
-    let (old_title, old_recipient, old_content, _old_favorite) = existing;
+    let (old_title, old_recipient, old_content, old_favorite) = existing;
 
     let title = match payload.title.as_deref() {
-        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => old_title,
+        Some(t) if t.trim().is_empty() => {
+            return Err(AppError::validation("Judul wajib diisi."));
+        }
+        Some(t) => t.trim().to_string(),
+        None => old_title,
     };
     if title.chars().count() > 200 {
         return Err(AppError::validation("Judul terlalu panjang."));
     }
+    // `recipient` nullable: string kosong berarti hapus penerima.
     let recipient = match payload.recipient.as_deref() {
-        Some(r) if !r.trim().is_empty() => Some(r.trim().to_string()),
-        _ => old_recipient,
+        Some(r) => {
+            let r = r.trim();
+            if r.is_empty() {
+                None
+            } else {
+                Some(r.to_string())
+            }
+        }
+        None => old_recipient,
     };
     if let Some(ref r) = recipient {
         if r.chars().count() > 200 {
@@ -199,13 +204,16 @@ async fn update(
         }
     }
     let content = match payload.content.as_deref() {
-        Some(c) if !c.trim().is_empty() => c.trim().to_string(),
-        _ => old_content,
+        Some(c) if c.trim().is_empty() => {
+            return Err(AppError::validation("Isi surat wajib diisi."));
+        }
+        Some(c) => c.trim().to_string(),
+        None => old_content,
     };
     if content.chars().count() > 20_000 {
         return Err(AppError::validation("Isi surat terlalu panjang."));
     }
-    let favorite = favorite_flag(&payload.favorite);
+    let favorite = favorite_flag(&payload.favorite, old_favorite);
 
     let row = sqlx::query(
         "UPDATE letters SET title = $3, recipient = $4, content = $5, favorite = $6, updated_at = now() \

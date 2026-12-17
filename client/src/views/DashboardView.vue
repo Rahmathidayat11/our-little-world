@@ -13,6 +13,7 @@ import AppIcon from '@/components/AppIcon.vue';
 const auth = useAuthStore();
 const data = ref(null);
 const loading = ref(true);
+const error = ref('');
 
 const displayName = computed(() => auth.user?.display_name || auth.user?.username || 'Sayang');
 const today = computed(() =>
@@ -40,6 +41,8 @@ const stats = computed(() => {
 onMounted(async () => {
   try {
     data.value = await api.get('/dashboard');
+  } catch (e) {
+    error.value = e.message;
   } finally {
     loading.value = false;
   }
@@ -71,6 +74,8 @@ onMounted(async () => {
     </div>
 
     <CountdownTimer class="mt-2" />
+
+    <div v-if="error" class="alert alert-error mt-2">{{ error }}</div>
 
     <h3 class="section-title">Fitur Kita</h3>
     <div class="grid grid-3">

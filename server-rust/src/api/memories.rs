@@ -3,7 +3,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -23,10 +23,6 @@ pub fn router() -> Router<AppState> {
 }
 
 const CACHE_HEADER: &str = "private, max-age=31536000, immutable";
-
-fn sqlx_is_unique_violation(e: &sqlx::Error) -> bool {
-    matches!(e, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505"))
-}
 
 fn not_found() -> AppError {
     AppError::not_found("Kenangan tidak ditemukan.")
@@ -195,23 +191,35 @@ async fn update(
     let (old_title, old_date, old_desc, old_photo) = existing;
 
     let title = match payload.title.as_deref() {
-        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => old_title,
+        Some(t) if t.trim().is_empty() => {
+            return Err(AppError::validation("Judul wajib diisi."));
+        }
+        Some(t) => t.trim().to_string(),
+        None => old_title,
     };
     if title.chars().count() > 200 {
         return Err(AppError::validation("Judul terlalu panjang."));
     }
 
+    // Field nullable: string kosong eksplisit berarti hapus nilainya.
     let memory_date = match payload.memory_date.as_deref() {
-        Some(d) if !d.trim().is_empty() => {
-            Some(validate_iso_date(d).ok_or_else(|| AppError::validation("Tanggal kenangan harus berupa tanggal yang valid (YYYY-MM-DD)."))?)
-        }
-        _ => old_date,
+        Some(d) if d.trim().is_empty() => None,
+        Some(d) => Some(validate_iso_date(d).ok_or_else(|| {
+            AppError::validation("Tanggal kenangan harus berupa tanggal yang valid (YYYY-MM-DD).")
+        })?),
+        None => old_date,
     };
 
     let description = match payload.description.as_deref() {
-        Some(d) if !d.trim().is_empty() => Some(d.trim().to_string()),
-        _ => old_desc,
+        Some(d) => {
+            let d = d.trim();
+            if d.is_empty() {
+                None
+            } else {
+                Some(d.to_string())
+            }
+        }
+        None => old_desc,
     };
     if let Some(ref d) = description {
         if d.chars().count() > 20_000 {
@@ -220,14 +228,15 @@ async fn update(
     }
 
     let photo = match payload.photo.as_deref() {
-        Some(p) if !p.trim().is_empty() => {
+        Some(p) if p.trim().is_empty() => None,
+        Some(p) => {
             state.limiters.upload.hit(&format!("upload:{}", user.id))?;
             if !crate::api::is_valid_image_data_url(p) {
                 return Err(AppError::validation("Format foto tidak dikenali. Gunakan data URL gambar."));
             }
             Some(p.trim().to_string())
         }
-        _ => old_photo,
+        None => old_photo,
     };
 
     let row = sqlx::query(
@@ -273,7 +282,9 @@ async fn photo(
 ) -> Result<Response, AppError> {
     let couple_id = couple_of(&user)?;
     let pool = db::get_pool().await?;
-    let data_url: String = sqlx::query_scalar(
+    // `photo` boleh NULL (kenangan tanpa foto) — decode sebagai Option agar
+    // baris tanpa foto menghasilkan 404, bukan error 500 karena NULL.
+    let data_url: String = sqlx::query_scalar::<_, Option<String>>(
         "SELECT photo FROM memories WHERE id = $1 AND couple_id = $2",
     )
     .bind(id)
@@ -281,6 +292,7 @@ async fn photo(
     .fetch_optional(pool)
     .await
     ?
+    .flatten()
     .ok_or_else(|| AppError::not_found("Foto tidak ditemukan."))?;
 
     let Some((mime, bytes)) = crate::api::image_payload(&data_url) else {

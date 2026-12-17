@@ -78,8 +78,11 @@ async function save() {
 
 async function toggle(activity) {
   try {
+    // Endpoint toggle sudah mengembalikan baris terbaru — cukup ganti satu item
+    // di daftar, tidak perlu memuat ulang seluruh aktivitas.
     const updated = await api.patch(`/activities/${activity.id}/toggle`, {});
-    await load();
+    const index = activities.value.findIndex((a) => a.id === activity.id);
+    if (index !== -1) activities.value[index] = updated;
     return updated;
   } catch (e) {
     error.value = e.message;

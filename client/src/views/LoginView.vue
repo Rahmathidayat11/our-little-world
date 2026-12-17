@@ -87,9 +87,6 @@ function switchMode() {
 
       <div v-if="createdCode" class="created-box">
         <h2 class="created-title">Akunmu siap!</h2>
-        <p class="muted">
-
-        </p>
         <div class="code-row">
           <code class="code-value">{{ createdCode }}</code>
           <button class="btn btn-soft btn-sm" @click="copyCreatedCode">

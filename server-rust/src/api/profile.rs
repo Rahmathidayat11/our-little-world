@@ -3,13 +3,12 @@
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::api::shared;
-use crate::api::ts;
 use crate::db;
 use crate::error::{AppError, ApiResult};
 use crate::jwt::{couple_of, CurrentUser};
@@ -214,8 +213,11 @@ async fn update(
     let (old_avatar, old_bio) = existing;
 
     let display_name = match payload.display_name.as_deref() {
-        Some(d) if !d.trim().is_empty() => d.trim().to_string(),
-        _ => current.display_name.clone(),
+        Some(d) if d.trim().is_empty() => {
+            return Err(AppError::validation("Nama tampilan tidak boleh kosong."));
+        }
+        Some(d) => d.trim().to_string(),
+        None => current.display_name.clone(),
     };
     if display_name.trim().is_empty() {
         return Err(AppError::validation("Nama tampilan tidak boleh kosong."));
@@ -224,20 +226,29 @@ async fn update(
         return Err(AppError::validation("Nama tampilan terlalu panjang."));
     }
 
+    // Field nullable: string kosong eksplisit berarti hapus (dipakai tombol "Hapus Foto").
     let avatar = match payload.avatar.as_deref() {
-        Some(a) if !a.trim().is_empty() => {
+        Some(a) if a.trim().is_empty() => None,
+        Some(a) => {
             state.limiters.upload.hit(&format!("upload:{}", current.id))?;
             if !crate::api::is_valid_image_data_url(a) {
                 return Err(AppError::validation("Format foto profil tidak dikenali."));
             }
             Some(a.trim().to_string())
         }
-        _ => old_avatar,
+        None => old_avatar,
     };
 
     let bio = match payload.bio.as_deref() {
-        Some(b) if !b.trim().is_empty() => Some(b.trim().to_string()),
-        _ => old_bio,
+        Some(b) => {
+            let b = b.trim();
+            if b.is_empty() {
+                None
+            } else {
+                Some(b.to_string())
+            }
+        }
+        None => old_bio,
     };
     if let Some(ref b) = bio {
         if b.chars().count() > 20_000 {

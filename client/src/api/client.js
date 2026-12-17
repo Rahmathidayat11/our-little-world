@@ -29,6 +29,17 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     const message = (data && data.error) || `Permintaan gagal (${res.status}).`;
     const error = new Error(message);
     error.status = res.status;
+
+    // Token kedaluwarsa/dicabut: bersihkan sesi agar tidak terjadi loop request
+    // yang selalu gagal, lalu kembali ke halaman masuk.
+    if (res.status === 401 && auth) {
+      localStorage.removeItem('olw_token');
+      localStorage.removeItem('olw_user');
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.assign('/login');
+      }
+    }
+
     throw error;
   }
 

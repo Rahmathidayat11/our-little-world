@@ -2,12 +2,11 @@
 
 use axum::extract::Path;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::api::shared;
 use crate::api::ts;
 use crate::db;
 use crate::dates::{today_iso, validate_iso_date};
@@ -45,6 +44,19 @@ fn row_to_item(r: &sqlx::postgres::PgRow) -> ApiResult<Value> {
     }))
 }
 
+/// Samakan kontrak `list`/`get_one`/`update`: isi kejutan yang belum waktunya
+/// tidak boleh keluar lewat endpoint mana pun.
+fn mask_if_locked(item: &mut Value, reveal_date: &str, today: &str) -> bool {
+    let revealed = reveal_date <= today;
+    if let Value::Object(map) = item {
+        map.insert("revealed".into(), json!(revealed));
+        if !revealed {
+            map.insert("content".into(), Value::Null);
+        }
+    }
+    revealed
+}
+
 async fn list(
     Extension(user): Extension<CurrentUser>,
 ) -> ApiResult<Json<Value>> {
@@ -67,15 +79,11 @@ async fn list(
     for r in rows {
         use sqlx::Row;
         let reveal_date = r.try_get::<String, _>("reveal_date").unwrap_or_default();
-        let revealed = reveal_date <= today;
         let mut item = row_to_item(&r)?;
         if let Value::Object(map) = &mut item {
             map.insert("author_name".into(), json!(r.try_get::<String, _>("author_name").unwrap_or_default()));
-            map.insert("revealed".into(), json!(revealed));
-            if !revealed {
-                map.insert("content".into(), Value::Null);
-            }
         }
+        mask_if_locked(&mut item, &reveal_date, &today);
         out.push(item);
     }
     Ok(Json(json!(out)))
@@ -86,6 +94,7 @@ async fn get_one(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
     let couple_id = couple_of(&user)?;
+    let today = today_iso();
     let pool = db::get_pool().await?;
     let row = sqlx::query(
         "SELECT id, couple_id, user_id, title, content, reveal_date, created_at \
@@ -97,7 +106,13 @@ async fn get_one(
     .await
     ?
     .ok_or_else(not_found)?;
-    Ok(Json(row_to_item(&row)?))
+    let reveal_date = {
+        use sqlx::Row;
+        row.try_get::<String, _>("reveal_date").unwrap_or_default()
+    };
+    let mut item = row_to_item(&row)?;
+    mask_if_locked(&mut item, &reveal_date, &today);
+    Ok(Json(item))
 }
 
 async fn create(
@@ -195,7 +210,14 @@ async fn update(
     .await
     ?;
 
-    Ok(Json(row_to_item(&row)?))
+    let mut item = row_to_item(&row)?;
+    let today = today_iso();
+    {
+        use sqlx::Row;
+        let rd = row.try_get::<String, _>("reveal_date").unwrap_or_default();
+        mask_if_locked(&mut item, &rd, &today);
+    }
+    Ok(Json(item))
 }
 
 async fn remove(

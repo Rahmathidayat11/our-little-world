@@ -14,11 +14,6 @@ fn ts(value: chrono::DateTime<chrono::Utc>) -> String {
     format_datetime_for_client(&value)
 }
 
-/// Ambil nilai kolom timestamp (Option<DateTime<Utc>>) → string | None.
-fn opt_ts(value: Option<chrono::DateTime<chrono::Utc>>) -> Option<String> {
-    value.map(|v| ts(v))
-}
-
 /// Bangun JSON pengguna publik (tanpa avatar base64).
 fn public_user_json(
     id: i64,

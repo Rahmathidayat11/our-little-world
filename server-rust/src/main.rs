@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{json, Value};
+use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -36,14 +37,20 @@ async fn spa_fallback(State(state): State<AppState>) -> Result<Response, AppErro
     if !state.serve_client {
         return Err(AppError::not_found("Endpoint tidak ditemukan."));
     }
-    Ok(serve_index(&state))
+    Ok(serve_index(&state).await)
 }
 
-fn serve_index(state: &AppState) -> Response {
+/// Route `/api/...` yang tidak dikenal harus tetap JSON 404, bukan tertangkap
+/// fallback SPA (index.html 200) yang membingungkan klien API.
+async fn api_not_found() -> AppError {
+    AppError::not_found("Endpoint tidak ditemukan.")
+}
+
+async fn serve_index(state: &AppState) -> Response {
     match state.dist_dir {
         Some(ref dir) => {
             let path = dir.join("index.html");
-            match std::fs::read(&path) {
+            match tokio::fs::read(&path).await {
                 Ok(data) => (
                     [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
                     data,
@@ -116,6 +123,8 @@ fn build_router() -> Router {
         .nest("/surprises", api::surprises::router())
         .nest("/songs", api::songs::router())
         .nest("/profile", api::profile::router())
+        // Fallback di dalam router API: path `/api/*` yang tidak cocok tetap 404 JSON.
+        .fallback(api_not_found)
         // Batas ukuran body (upload foto/avatar).
         .layer(RequestBodyLimitLayer::new(MAX_BODY_BYTES as usize));
 
@@ -141,6 +150,7 @@ fn build_router() -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), jwt::auth_middleware))
         .layer(cors)
         .layer(TimeoutLayer::new(Duration::from_secs(60)))
+        .layer(CompressionLayer::new())
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             header::HeaderValue::from_static("nosniff"),

@@ -63,7 +63,9 @@ async function submit() {
 }
 
 function shiftDate(days) {
-  const d = new Date(selectedDate.value);
+  // `new Date('YYYY-MM-DD')` diparse sebagai UTC; tambah jam lokal agar
+  // tanggal tidak bergeser sehari di zona waktu negatif.
+  const d = new Date(`${selectedDate.value}T00:00:00`);
   d.setDate(d.getDate() + days);
   if (d > new Date()) return;
   selectedDate.value = toISODate(d);

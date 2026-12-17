@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
-import { daysUntil, formatDate, relativeLabel, todayISO } from '@/utils/date';
+import { formatDate, relativeLabel, todayISO } from '@/utils/date';
 import { confirmDialog } from '@/stores/confirm';
 import AppModal from '@/components/AppModal.vue';
 import AppIcon from '@/components/AppIcon.vue';
@@ -15,6 +15,7 @@ const error = ref('');
 const showModal = ref(false);
 const showReveal = ref(false);
 const editingId = ref(null);
+const lockedEdit = ref(false);
 const activeSurprise = ref(null);
 const form = ref({ title: '', content: '', reveal_date: todayISO() });
 
@@ -34,6 +35,7 @@ async function load() {
 
 function openCreate() {
   editingId.value = null;
+  lockedEdit.value = false;
   form.value = { title: '', content: '', reveal_date: todayISO() };
   error.value = '';
   showModal.value = true;
@@ -41,6 +43,9 @@ function openCreate() {
 
 function openEdit(item) {
   editingId.value = item.id;
+  // Kejutan terkunci: server menyembunyikan `content` (null), jadi hanya
+  // judul & tanggal yang boleh diubah tanpa menimpa isi aslinya.
+  lockedEdit.value = !item.revealed;
   form.value = {
     title: item.title,
     content: item.content || '',
@@ -58,17 +63,24 @@ function openReveal(item) {
 
 async function save() {
   error.value = '';
-  if (!form.value.title.trim() || !form.value.content.trim() || !form.value.reveal_date) {
-    error.value = 'Judul, isi kejutan, dan tanggal muncul wajib diisi.';
+  if (!form.value.title.trim() || !form.value.reveal_date) {
+    error.value = 'Judul dan tanggal muncul wajib diisi.';
     return;
   }
+  if (!lockedEdit.value && !form.value.content.trim()) {
+    error.value = 'Isi kejutan wajib diisi.';
+    return;
+  }
+
+  const payload = { title: form.value.title, reveal_date: form.value.reveal_date };
+  if (!lockedEdit.value) payload.content = form.value.content;
 
   saving.value = true;
   try {
     if (editingId.value) {
-      await api.put(`/surprises/${editingId.value}`, form.value);
+      await api.put(`/surprises/${editingId.value}`, payload);
     } else {
-      await api.post('/surprises', form.value);
+      await api.post('/surprises', payload);
     }
     showModal.value = false;
     await load();
@@ -216,10 +228,19 @@ onMounted(load);
 
       <div class="field">
         <label>Isi Kejutan</label>
-        <textarea v-model="form.content" class="textarea" placeholder="Tulis pesan atau kejutanmu di sini..." />
+        <textarea
+          v-if="!lockedEdit"
+          v-model="form.content"
+          class="textarea"
+          placeholder="Tulis pesan atau kejutanmu di sini..."
+        />
+        <p v-else class="muted">
+          Isi kejutan masih tersembunyi sampai tanggalnya tiba, jadi belum bisa diubah sekarang.
+          Kamu tetap bisa mengubah judul dan tanggal muncul.
+        </p>
       </div>
 
-      <p class="muted mt-1">
+      <p v-if="!lockedEdit" class="muted mt-1">
         Isi kejutan tidak akan terlihat sebelum tanggal yang ditentukan.
       </p>
 

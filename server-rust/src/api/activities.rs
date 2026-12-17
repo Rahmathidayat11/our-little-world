@@ -2,12 +2,12 @@
 
 use axum::extract::Path;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, patch, post, put};
+use axum::routing::{get, patch};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::api::{now_iso_utc, opt_ts, ts};
+use crate::api::{now_iso_utc, ts};
 use crate::db;
 use crate::error::{AppError, ApiResult};
 use crate::jwt::{couple_of, CurrentUser};

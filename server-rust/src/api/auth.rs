@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::api::shared;
 use crate::api::ts;
 use crate::db;
-use crate::error::{AppError, ApiResult};
+use crate::error::AppError;
 use crate::jwt::{create_access_token, CurrentUser};
 use crate::rate_limit::client_ip;
 use crate::security::{hash_password, normalize_couple_code, verify_password, MAX_COUPLE_MEMBERS};
@@ -162,8 +162,13 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(paylo
     // Rate limit: 10 / 15 menit per IP
     state.limiters.login.hit(&format!("login:{ip}"))?;
 
-    let username = validate_username(&payload.username.as_deref().unwrap_or(""))?;
-    let password = validate_password(payload.password.as_deref().unwrap_or(""))?;
+    // Kredensial salah tidak boleh membocorkan aturan internal (panjang/format):
+    // semua kegagalan → 401, bukan 400.
+    let username = payload.username.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+    let password = payload.password.as_deref().unwrap_or("").trim();
+    if username.is_empty() || password.is_empty() {
+        return Err(AppError::auth("Username atau password salah."));
+    }
 
     let Some((id, _couple_id, uname, password_hash, display_name, bio, avatar, created_at)) = shared::user_by_username(&username).await?
     else {
@@ -193,16 +198,13 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(paylo
     })))
 }
 
-pub async fn me(Extension(user): Extension<CurrentUser>) -> Json<Value> {
-    Json(json!({
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "display_name": user.display_name,
-            "bio": user.bio,
-            "has_avatar": user.has_avatar,
-        }
-    }))
+pub async fn me(Extension(user): Extension<CurrentUser>) -> Result<impl IntoResponse, AppError> {
+    // Bentuk data harus identik dengan `login` agar sesi yang dipulihkan tidak
+    // kehilangan field (mis. `created_at` yang dipakai halaman Profil).
+    let data = shared::public_user_json_by_id(user.id)
+        .await?
+        .ok_or_else(|| AppError::not_found("Pengguna tidak ditemukan."))?;
+    Ok(Json(json!({ "user": data })))
 }
 
 pub async fn logout() -> Json<Value> {

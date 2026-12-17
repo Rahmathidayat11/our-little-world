@@ -61,15 +61,18 @@ pub struct CurrentUser {
 /// Ekstrak token dari header `Authorization: Bearer ...`, atau `?token=` untuk GET
 /// (dipakai img src). Setara `_extract_token` Python.
 fn extract_token(parts: &Parts) -> Option<String> {
-    let header = parts
+    // Jangan pakai `?` di sini: header yang absen harus lanjut ke fallback
+    // `?token=`, bukan langsung mengembalikan None.
+    if let Some(header) = parts
         .headers
-        .get(axum::http::header::AUTHORIZATION)?
-        .to_str()
-        .ok()?;
-    if let Some(token) = header.strip_prefix("Bearer ").or_else(|| header.strip_prefix("bearer ")) {
-        let token = token.trim();
-        if !token.is_empty() {
-            return Some(token.to_string());
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(token) = header.strip_prefix("Bearer ").or_else(|| header.strip_prefix("bearer ")) {
+            let token = token.trim();
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
         }
     }
     // fallback query ?token=... hanya untuk GET (img src).
@@ -141,12 +144,12 @@ pub async fn auth_middleware(
 ) -> Result<Response, AppError> {
     let path = req.uri().path().to_string();
     let is_api = path == "/api" || path.starts_with("/api/");
-    let public_api = path == "/api"
-        || path == "/api/"
-        || path.starts_with("/api/auth/login")
-        || path.starts_with("/api/auth/register")
-        || path.starts_with("/api/health")
-        || path.starts_with("/api/ready");
+    // Perbandingan harus persis: prefix check akan meloloskan path seperti
+    // `/api/auth/login-anything` tanpa autentikasi sama sekali.
+    let public_api = matches!(
+        path.trim_end_matches('/'),
+        "/api" | "/api/auth/login" | "/api/auth/register" | "/api/health" | "/api/ready"
+    );
 
     if !is_api || public_api {
         return Ok(next.run(req).await);
