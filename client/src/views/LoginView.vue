@@ -125,9 +125,6 @@ function switchMode() {
             autocomplete="username"
             required
           />
-          <small v-if="mode === 'register'" class="muted">
-            Username harus unik — tidak boleh sama dengan pengguna lain.
-          </small>
         </div>
 
         <div class="field">
