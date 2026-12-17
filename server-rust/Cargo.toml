@@ -1,0 +1,49 @@
+[package]
+name = "our-little-world-server"
+version = "1.0.0"
+edition = "2021"
+description = "Backend Rust untuk Our Little World (pengganti FastAPI)"
+license = "MIT"
+
+[[bin]]
+name = "our-little-world-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "olw-bootstrap"
+path = "src/bin/bootstrap.rs"
+
+[lib]
+name = "olw_server"
+path = "src/lib.rs"
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.4", features = ["util", "timeout"] }
+tower-http = { version = "0.5", features = ["cors", "limit", "timeout", "set-header"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "chrono", "json"] }
+jsonwebtoken = "9"
+anyhow = "1"
+argon2 = "0.5"
+bcrypt = "0.15"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.9"
+rand = "0.8"
+url = "2"
+dotenvy = "0.15"
+http = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+base64 = "0.22"
+bytes = "1"
+sha2 = "0.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "z"

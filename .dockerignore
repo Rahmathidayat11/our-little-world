@@ -8,6 +8,7 @@ client/dist
 **/*.pyc
 server-python/.venv
 server-python/tests
+server-rust/target
 server-python/.pytest_cache
 server-python/.ruff_cache
 **/.env

@@ -17,6 +17,7 @@ venv/
 # Hasil build
 client/dist/
 dist/
+server-rust/target/
 
 # Log & cache
 *.log
