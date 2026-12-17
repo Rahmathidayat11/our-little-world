@@ -88,8 +88,7 @@ function switchMode() {
       <div v-if="createdCode" class="created-box">
         <h2 class="created-title">Akunmu siap!</h2>
         <p class="muted">
-          Ini kode pasanganmu. Bagikan ke pasanganmu supaya ia bisa bergabung — atau masukkan
-          kode pasanganmu nanti di halaman Profil.
+
         </p>
         <div class="code-row">
           <code class="code-value">{{ createdCode }}</code>
@@ -150,10 +149,6 @@ function switchMode() {
             placeholder="Contoh: LOVE-7K2Q4M"
             autocomplete="off"
           />
-          <small class="muted">
-            Belum punya pasangan? Biarkan kosong — kamu tetap bisa daftar dan akan mendapat kode
-            pasangan sendiri. Kode milik pasanganmu bisa dimasukkan nanti di halaman Profil.
-          </small>
         </div>
 
         <button class="btn btn-primary full" type="submit" :disabled="loading">
