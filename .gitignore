@@ -1,28 +1,93 @@
-# Dependensi
-node_modules/
-
-# Berkas rahasia (JWT secret, connection string database)
+# ============================================================
+# Rahasia — JANGAN pernah di-commit
+# ============================================================
 .env
 .env.local
 .env.*.local
+.env.*
+.env.bak
+*.pem
+*.key
+*.p12
+*.pfx
+# Contoh konfigurasi (placeholder, tanpa nilai rahasia) TETAP ikut repo.
+!.env.example
 
-# Python
+# ============================================================
+# Dependensi
+# ============================================================
+node_modules/
+client/node_modules/
+server-rust/node_modules/
+.pnp
+.pnp.js
+.yarn/
+
+# Python (venv/cache)
+.venv/
+venv/
+ENV/
+env/
+pip-wheel-metadata/
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
+# ============================================================
 # Hasil build
+# ============================================================
 client/dist/
 dist/
+build/
+out/
 server-rust/target/
+target/
+*.tsbuildinfo
 
-# Log & cache
+# ============================================================
+# Log, cache, temporary
+# ============================================================
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 .cache/
 .vite/
+.parcel-cache/
+coverage/
+.nyc_output/
+tmp/
+temp/
+*.tmp
+*.temp
+*.orig
+*.rej
+*.swp
+*~
 
+# ============================================================
+# Database lokal & dump
+# ============================================================
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sql.gz
+
+# ============================================================
+# Artefak sesi / screenshot lokal
+# ============================================================
+.screenshots/
+
+# ============================================================
 # Berkas sistem & editor
+# ============================================================
 .DS_Store
 Thumbs.db
+Desktop.ini
 .idea/
 .vscode/
